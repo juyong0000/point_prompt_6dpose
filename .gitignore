@@ -1,0 +1,23 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Model weights
+*.pt
+
+# Output folders
+output/
+images/
+examples/
+temp/
+testroom/
+
+# Editor files
+*.swp
+*.swo
+*.log
+*.DS_Store
+
+# ROS build/devel folders (if you use catkin build)
+build/
+devel/

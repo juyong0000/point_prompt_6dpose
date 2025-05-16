@@ -1,0 +1,12 @@
+std_msgs/String modality
+std_msgs/String material
+geometry_msgs/Point position
+geometry_msgs/Quaternion orientation
+float32 appr_angle
+float32 end_effector_rot_ang
+float32 grasp_width
+float32 grasp_depth
+float32 push_direction
+int32 finger_rot_angle
+bool collision_refined
+std_msgs/String target_cam
