@@ -1,0 +1,1 @@
+# shelf_picking_fastsam
