@@ -1,4 +1,4 @@
-#!/usr/bin/env python 
+#!/usr/bin/env python3 
 from fastsam import FastSAM, FastSAMPrompt
 import torch
 import numpy as np
@@ -15,11 +15,11 @@ import open3d as o3d
 import glob
 import sys
 import subprocess, signal
-# sys.path.append("../test_uoais/shape_matching/shape_recognition")
+sys.path.append(os.path.join(os.path.dirname(__file__), "shape_matching", "shape_recognition"))
+# print("Current working directory:", os.getcwd())
+# print("Files in directory:", os.listdir('.'))
+# sys.path.append("shape_matching/shape_recognition")
 # sys.path.append("")
-# sys.path.append("/home/hand/test_uoais/shape_matching/shape_recognition")
-sys.path.append("shape_matching/shape_recognition")
-sys.path.append("")
 from shape_recog_for_vis import Shape_recognition
 from multiprocessing import Pool
 from multiprocessing.pool import ThreadPool
@@ -33,7 +33,6 @@ from shelf_picking_fastsam.msg import Pose, MultiPose
 from scipy.spatial.transform import Rotation as R
 import math
 import matplotlib.pyplot as plt
-
 
 def command_callback(data):
     global start_command
@@ -328,7 +327,7 @@ if __name__ == '__main__':
         
         res = glob.glob('./start*')
         
-        
+        print("res",res)
         if len(res) == 0:
             continue
         else:    

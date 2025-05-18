@@ -48,7 +48,8 @@ def jacobian_sphere():
     J_r       = sp.diff(e_sph, r)
     jacobian_sphere  = sp.Matrix([J_cx, J_cy, J_cz, J_r])
     jacobian_sphere  = jacobian_sphere.subs(sp.diff(sp.sign(r), r), 0)
-    jacobian_sphere  = autowrap(jacobian_sphere, backend="f2py", args = [m_ix, m_iy, m_iz, c_x, c_y, c_z, r])
+    # jacobian_sphere  = autowrap(jacobian_sphere, backend="f2py", args = [m_ix, m_iy, m_iz, c_x, c_y, c_z, r])
+    jacobian_sphere  = sp.lambdify((m_ix, m_iy, m_iz, c_x, c_y, c_z, r),jacobian_sphere,modules='numpy')
 
     return jacobian_sphere
 
@@ -84,7 +85,8 @@ def jacobian_cylinder():
     J_r        = sp.diff(e_cyl, r)
     J_cylinder = sp.Matrix([J_d, J_theta, J_phi, J_alpha, J_r])
     J_cylinder = J_cylinder.subs(sp.diff(sp.sign(r), r), 0)
-    J_cylinder = autowrap(J_cylinder, backend="f2py", args = [m_ix, m_iy, m_iz, d, theta, phi, alpha, r])
+    # J_cylinder = autowrap(J_cylinder, backend="f2py", args = [m_ix, m_iy, m_iz, d, theta, phi, alpha, r])
+    J_cylinder  = sp.lambdify((m_ix, m_iy, m_iz, d, theta, phi, alpha, r),J_cylinder,modules='numpy')
     return J_cylinder
 
 # **********************  cone related jacobian ********************** #
@@ -123,7 +125,8 @@ def jacobian_cone():
     J_r        = sp.diff(e_cone, r)
     J_delta    = sp.diff(e_cone, delta)
     J_cone     = sp.Matrix([J_d, J_theta, J_phi, J_alpha, J_r, J_delta])
-    J_cone     = autowrap(J_cone, backend = "f2py", args = [m_ix, m_iy, m_iz, d, theta, phi, alpha, r, delta])
+    # J_cone     = autowrap(J_cone, backend = "f2py", args = [m_ix, m_iy, m_iz, d, theta, phi, alpha, r, delta])
+    J_cone  = sp.lambdify((m_ix, m_iy, m_iz, d, theta, phi, alpha, r, delta),J_cone,modules='numpy')
     return J_cone
 
 #  *******************  cone-axis related jacobian ******************* #
@@ -146,7 +149,8 @@ def jacobian_cone_axis():
     J_cone_axis_phi          = sp.diff(e_cone_axis, phi)
     J_cone_axis_theta        = sp.diff(e_cone_axis, theta)
     J_cone_axis              = sp.Matrix([J_cone_axis_phi, J_cone_axis_theta])
-    J_cone_axis              = autowrap(J_cone_axis, backend = "f2py", args = [N_ix, N_iy, N_iz, phi, theta])
+    # J_cone_axis              = autowrap(J_cone_axis, backend = "f2py", args = [N_ix, N_iy, N_iz, phi, theta])
+    J_cone_axis              = sp.lambdify((N_ix, N_iy, N_iz, phi, theta),J_cone_axis,modules='numpy')
     return J_cone_axis
 
 
