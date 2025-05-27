@@ -1,15 +1,23 @@
-import os
+##############################################################
+#   camera.py
+#   version: 3.2.2 (edited in 2023.08.21)
+##############################################################
 import sys
+import os
+try:
+    sys.path.remove('/opt/ros/kinetic/lib/python2.7/dist-packages')
+except:
+    pass
 import cv2
 import yaml
+
 import pyrealsense2 as rs
 import numpy as np
 import open3d as o3d
-try:
-    from cv2 import aruco
-except:
-    pass
+
+from cv2 import aruco
 import copy
+
 class IntelCamera:
     def __init__(self, cfg):
         
@@ -55,7 +63,7 @@ class IntelCamera:
         else:
             self.intrinsic_o3d = o3d.camera.PinholeCameraIntrinsic(640, 480, self.fx, self.fy, self.ppx, self.ppy)
 
-        self.camera_mat = np.array([[self.fx, 0, self.ppx], [0, self.fy, self.ppy], [0, 0, 1]], dtype=np.float)
+        self.camera_mat = np.array([[self.fx, 0, self.ppx], [0, self.fy, self.ppy], [0, 0, 1]], dtype=np.float64)
 
         self.dist_coeffs = np.zeros(4)
         self.colorizer = rs.colorizer(color_scheme = 2)
@@ -88,24 +96,22 @@ class IntelCamera:
 
         return self.color_image, self.depth_image
 
-    def generate(self, depth, vox_size, downsample=True):
-        
+    def generate(self, depth, downsample=True):
         depth_o3d = o3d.geometry.Image(depth)
-        
         if self.device_product_line == 'L500':
             self.pcd = o3d.geometry.PointCloud.create_from_depth_image(depth_o3d, self.intrinsic_o3d, depth_scale=4000.0)
         else:
             self.pcd = o3d.geometry.PointCloud.create_from_depth_image(depth_o3d, self.intrinsic_o3d, depth_scale=1000.0)
         if downsample:
-            self.pcd = self.pcd.voxel_down_sample(voxel_size = vox_size)
-        # self.xyz = np.asarray(self.pcd.points)
-        return self.pcd
+            self.pcd = self.pcd.voxel_down_sample(voxel_size = 0.006)
+        self.xyz = np.asarray(self.pcd.points)
+        return self.xyz
 
     def draw_workspace(self):
         self.orig_stored_cam2marker = copy.deepcopy(self.stored_cam2marker)
         marker_frame_center = self.stored_cam2marker[:3, 3]
-        marker_frame_center[0] = marker_frame_center[0] + 0.025
-        marker_frame_center[1] = marker_frame_center[1] - 0.015
+        marker_frame_center[0] = marker_frame_center[0] + self.origin_to_corner_x
+        marker_frame_center[1] = marker_frame_center[1] - self.origin_to_corner_y
         pixel = (np.dot(self.camera_mat, marker_frame_center)/marker_frame_center[-1])[:2]
         pixel = pixel.astype(np.int64)
         pixel = np.reshape(pixel, (2,))
@@ -178,14 +184,13 @@ class IntelCamera:
             aruco.refineDetectedMarkers(gray_img, self.board, corners, ids, rejected_points)
             _, charuco_corners, charuco_ids = aruco.interpolateCornersCharuco(corners, ids, gray_img, self.board, self.camera_mat, self.dist_coeffs)
             if len(corners) > 10:
-                _, rvec, tvec = aruco.estimatePoseCharucoBoard(charuco_corners, charuco_ids, self.board, self.camera_mat, self.dist_coeffs)
+                _, rvec, tvec = aruco.estimatePoseCharucoBoard(charuco_corners, charuco_ids, self.board, self.camera_mat, self.dist_coeffs, np.empty(1), np.empty(1))
                 R, _ = cv2.Rodrigues(rvec)
                 tvec = np.reshape(tvec, (3, 1))
                 self.cam2marker = np.concatenate((R, tvec), axis = 1)
                 self.cam2marker = np.concatenate((self.cam2marker, np.array([[0, 0, 0, 1]])), axis = 0)
                 aruco.drawAxis(self.color_image, self.camera_mat, self.dist_coeffs, rvec, tvec, 0.07)
                 aruco.drawDetectedCornersCharuco(self.color_image, charuco_corners, charuco_ids, (255, 0, 0))
-                print(self.cam2marker)
 
     def create_aruco_marker(self, dict):
         if not isinstance(dict, cv2.aruco_Dictionary):
@@ -199,30 +204,47 @@ class IntelCamera:
         cv2.imwrite("AruCo Marker.png", marker_generated) # Save image file
         cv2.waitKey() # Maintain until keyboard input
 
-    def define_workspace(self, cfg_path):
+    def create_charuco_marker(self):
+        # Define the dimensions of the Charuco board
+        num_squares_x = 5
+        num_squares_y = 7
+        square_length = 0.04  # meters
+        marker_length = 0.03  # meters
+
+        # Create the Charuco board
+        dictionary = cv2.aruco.Dictionary_get(cv2.aruco.DICT_4X4_250)
+        board = cv2.aruco.CharucoBoard_create(num_squares_x, num_squares_y, square_length, marker_length, dictionary)
+
+        # Generate a Charuco marker
+        board_img = board.draw((500, 600), 10, 30)
+
+        # Display the marker
+        cv2.imshow('Charuco Marker', board_img)
+        cv2.imwrite("Charuco Marker.png", board_img) # Save image file
+        cv2.waitKey(0)
+        cv2.destroyAllWindows()
+
+    def define_workspace(self):
         if self.saw_yaml != True:
-            ref_path = os.getcwd()
             self.contents = 0
 
-            with open(cfg_path) as f:
-                workspace_cfg = yaml.load(f, Loader=yaml.FullLoader)
+            home_path = os.path.expanduser('~')
+            cfg_path = home_path+'/catkin_ws/src/shelf_picking_fastsam/scripts/shape_matching/camera/workspace.yml'
+            with open(cfg_path) as f:   
+                self.workspace_cfg = yaml.load(f, Loader=yaml.FullLoader)
                 self.saw_yaml = True
-                self.W = workspace_cfg["width"]
-                self.H = workspace_cfg["height"]
-                self.origin_to_corner_x = workspace_cfg['origin_to_corner_x']
-                self.origin_to_corner_y = workspace_cfg['origin_to_corner_y']
-                self.stored_cam2marker = workspace_cfg['cam2marker']
+                self.W = self.workspace_cfg["width"]
+                self.H = self.workspace_cfg["height"]
+                self.origin_to_corner_x = self.workspace_cfg['origin_to_corner_x']
+                self.origin_to_corner_y = self.workspace_cfg['origin_to_corner_y']
+                self.stored_cam2marker = self.workspace_cfg['cam2marker']
                 self.stored_cam2marker = np.reshape(self.stored_cam2marker, (4, 4))
 
         self.draw_workspace()
                     
-    def crop_points(self, pcd):
+    def crop_points(self):
 
-        if isinstance(pcd, o3d.geometry.PointCloud):    
-            self.pcd = pcd
-        else:
-            pass
-        self.define_workspace(cfg_path = '/home/vision/test_uoais/shape_matching/camera/workspace.yml')
+        self.define_workspace()
 
         R = self.stored_cam2marker[:3, :3]
         self.tvecs = self.stored_cam2marker[:3, 3]
@@ -233,26 +255,15 @@ class IntelCamera:
         H_inv = np.concatenate((H_inv, np.array([[0, 0, 0, 1]])), axis = 0)
         self.pcd.transform(H_inv)
         self.xyz = np.asarray(self.pcd.points)
-        # valid_idx = np.where(((self.xyz[:, 0] > -0.03) & (self.xyz[:, 0] < (self.W - 0.03)))
-        #                     & ((self.xyz[:, 1] > -0.02) & (self.xyz[:, 1] < (self.H-0.02))) 
-        #                     & ((self.xyz[:, 2] > -0.1) & (self.xyz[:, 2] < 0.2)))[0]
-
         valid_idx = np.where(((self.xyz[:, 0] > -self.origin_to_corner_x) & (self.xyz[:, 0] < (self.W - self.origin_to_corner_x))) & ((self.xyz[:, 1] > -self.origin_to_corner_y) & (self.xyz[:, 1] < (self.H-self.origin_to_corner_y))) & (self.xyz[:, 2] > self.z_min) & (self.xyz[:, 2] < 0.3))[0]
 
-        # print(np.shape(self.xyz))
-        # valid_idx = np.where(((self.xyz[:, 0] > 0) & (self.xyz[:, 0] < (self.W)))
-        #                     & ((self.xyz[:, 1] > 0) & (self.xyz[:, 1] < (self.H))) 
-        #                     )[0]
-
-        # valid_idx = np.where(((self.xyz[:, 2] > self.z_min) & (self.xyz[:, 2] < 0.3)))[0]
-        # self.pcd = self.select_by_index(self.pcd, valid_idx)
-        self.pcd = self.pcd.select_by_index(valid_idx)
+        self.pcd = self.select_by_index(self.pcd, valid_idx)
+        # self.pcd = self.pcd.select_by_index(valid_idx)
 
         ## transform point cloud to original frame (camera frame)
         self.pcd.transform(self.stored_cam2marker)
         self.xyz = np.asarray(self.pcd.points)
         return self.xyz
-
 
     @staticmethod
     def select_by_index(pcd, index=[]): 
@@ -282,7 +293,7 @@ class KinectCamera(IntelCamera):
         self.depth_scale = 0.001 # mm to m scale
 
         self.intrinsic_o3d = o3d.camera.PinholeCameraIntrinsic(1280, 720, self.fx, self.fy, self.ppx, self.ppy)
-        self.camera_mat = np.array([[self.fx, 0, self.ppx], [0, self.fy, self.ppy], [0, 0, 1]], dtype=np.float)
+        self.camera_mat = np.array([[self.fx, 0, self.ppx], [0, self.fy, self.ppy], [0, 0, 1]], dtype=np.float64)
         self.dist_coeffs = np.zeros(4)
 
         self.saw_yaml = False
@@ -345,11 +356,10 @@ if __name__ == '__main__':
 
         # print(cam.cam2marker)
         # print(np.average(depth_img*0.00025))
-        # xyz = cam.generate(depth_img)
-
-        cam.detectCharuco()
-        # xyz = cam.cropPoints()
-        # pcd.points = o3d.utility.Vector3dVector(xyz)
+        xyz = cam.generate(depth_img)
+        # cam.detectCharuco()
+        xyz = cam.crop_points()
+        pcd.points = o3d.utility.Vector3dVector(xyz)
 
         ## visualize rgb and depth image
         cv2.imshow("rgb", rgb_img)
@@ -357,9 +367,9 @@ if __name__ == '__main__':
         cv2.waitKey(1)
 
         # visualize point cloud caculated from the depth image
-        # if added == True:
-            # vis.add_geometry(pcd)
-            # added = False
-        # vis.update_geometry(pcd)
-        # vis.poll_events()
-        # vis.update_renderer()
+        if added == True:
+            vis.add_geometry(pcd)
+            added = False
+        vis.update_geometry(pcd)
+        vis.poll_events()
+        vis.update_renderer()

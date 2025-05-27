@@ -800,7 +800,8 @@ class Shape_recognition():
         # print(P,"Plane")
         # print(S,"Sphere")
         print("P/S : ",P/S, "fitting to plane when it closed to 1") #
-        if P / S  > 30:
+        # if P / S  > 30:
+        if P / S  > 1:
             # -----------------------------> fitting plane
             
             # conform eigenvector with right-hand side coordinate system

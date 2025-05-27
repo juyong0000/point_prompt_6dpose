@@ -285,7 +285,7 @@ if __name__ == '__main__':
                 xyz  = np.delete(xyz_temp, false_idx, 0)
                 
                 pcd_temp.points = o3d.utility.Vector3dVector(xyz)
-                # o3d.visualization.draw_geometries([pcd_temp]) 
+                o3d.visualization.draw_geometries([pcd_temp]) 
                 
                 # xyz = np.asarray(pcd_temp.points)
                 pcd_temp = shape_recog.outliers_removal(pcd_temp, no_neighbors = 60, std_ratio = 1.0, vis = False)

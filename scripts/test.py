@@ -29,7 +29,7 @@ from SO3 import SO3
 from SE3 import SE3
 
 from std_msgs.msg import UInt8
-from shelf_picking_fastsam.msg import Pose, MultiPose
+# from shelf_picking_fastsam.msg import Pose, MultiPose
 from scipy.spatial.transform import Rotation as R
 import math
 import matplotlib.pyplot as plt
@@ -126,14 +126,14 @@ if __name__ == '__main__':
     save_index = 1
     start_command = 1
     
-    rospy.init_node('shelf_picking_fastsam', anonymous=True)
-    rate = rospy.Rate(2)
+    # rospy.init_node('shelf_picking_fastsam', anonymous=True)
+    # rate = rospy.Rate(2)
     
-    rospy.Subscriber('/start_command', UInt8, command_callback)
-    detector_nd = rospy.Publisher('grasp_point', MultiPose, queue_size=10)
-    multiple_grasp_msg = MultiPose()
-    grasp_msg = Pose()
-    grasp_msg_set = []
+    # rospy.Subscriber('/start_command', UInt8, command_callback)
+    # detector_nd = rospy.Publisher('grasp_point', MultiPose, queue_size=10)
+    # multiple_grasp_msg = MultiPose()
+    # grasp_msg = Pose()
+    # grasp_msg_set = []
     
     T_base_camera =     np.array([ [0.99948806,  0.03083259,  0.00854268, 0.59208416 ],
                                     [0.03073193, -0.99945949,  0.01167397, 0.30110935],
@@ -339,7 +339,7 @@ if __name__ == '__main__':
             
 
             start_pcd = time.time()
-
+            print("masklist",len(mask_list))
 
 
             for i in range (len(mask_list)):    #asd
@@ -369,7 +369,7 @@ if __name__ == '__main__':
                 xyz  = np.delete(xyz_temp, false_idx, 0)
                 
                 pcd_temp.points = o3d.utility.Vector3dVector(xyz)
-                # o3d.visualization.draw_geometries([pcd_temp]) 
+                o3d.visualization.draw_geometries([pcd_temp]) 
                 
                 # xyz = np.asarray(pcd_temp.points)
                 # print(pcd_temp)
@@ -548,13 +548,13 @@ if __name__ == '__main__':
 
             # Sort the list by the value of T_camera_object[1, 3]
             sorted_object_dataset = sorted(object_dataset,key=lambda x: (x[0]['type'] != 'cylinder', x[0]['T_camera_object'][1, 3]))
-            if sorted_object_dataset[0][0]['type'] != 'cylinder':
-                sorted_object_dataset = sorted(object_dataset,key=lambda x: (x[0]['length']/x[0]['width']))
-                if sorted_object_dataset[0][0]['length']/sorted_object_dataset[0][0]['width'] > 5:
-                    sorted_object_dataset = sorted(object_dataset,key=lambda x: (abs(x[0]['T_camera_object'][0, 3])))
-            print("len",len(sorted_object_dataset))
-            for i in range(len(sorted_object_dataset)):
-                print(i,sorted_object_dataset[i][0])
+            # if sorted_object_dataset[0][0]['type'] != 'cylinder':
+            #     sorted_object_dataset = sorted(object_dataset,key=lambda x: (x[0]['length']/x[0]['width']))
+            #     if sorted_object_dataset[0][0]['length']/sorted_object_dataset[0][0]['width'] > 5:
+            #         sorted_object_dataset = sorted(object_dataset,key=lambda x: (abs(x[0]['T_camera_object'][0, 3])))
+            # print("len",len(sorted_object_dataset))
+            # for i in range(len(sorted_object_dataset)):
+            #     print(i,sorted_object_dataset[i][0])
             
             print("len",len(mesh_list))
             # o3d.visualization.draw_geometries(mesh_list)
