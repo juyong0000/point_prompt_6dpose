@@ -14,7 +14,7 @@ import glob
 import yaml
 import sys
 import subprocess, signal
-sys.path.append("/home/hand/catkin_ws/src/CoAS-Net")
+sys.path.append("/home/palm/catkin_ws/src/CoAS-Net")
 
 from predict_for_pp import Predict_for_pp
 

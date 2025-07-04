@@ -39,9 +39,9 @@ while 1:
 
     if key == ord('r'):
         i += 1
-        with open(home_path+'/catkin_ws/src/shelf_picking_fastsam/scripts/shape_matching/camera/workspace.yml', 'w') as f:
-            workspace_cfg['cam2marker'] = cam2marker.tolist()
-            yaml.dump(workspace_cfg, f, default_flow_style=None)
+        # with open(home_path+'/catkin_ws/src/shelf_picking_fastsam/scripts/shape_matching/camera/workspace.yml', 'w') as f:
+        #     workspace_cfg['cam2marker'] = cam2marker.tolist()
+        #     yaml.dump(workspace_cfg, f, default_flow_style=None)
         
         print("DONE!")
         ## save point cloud on disk
