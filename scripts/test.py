@@ -105,6 +105,7 @@ class fast:
         self.fy = self.color_intrinsic.fy
         self.ppx = self.color_intrinsic.ppx
         self.ppy = self.color_intrinsic.ppy
+        print("fx, fy, ppx, ppy: ", self.fx, self.fy, self.ppx, self.ppy)
         self.intrinsic_o3d = o3d.camera.PinholeCameraIntrinsic(640, 480, self.fx, self.fy, self.ppx, self.ppy)
         # self.colored_depth_image = np.asanyarray(colored_depth_frame.get_data())
         # self.depth_image = np.asanyarray(depth_frame.get_data())
@@ -193,7 +194,10 @@ if __name__ == '__main__':
     while not rospy.is_shutdown():
         
         if start_command == 1:
-            rgb, depth = cam.stream()   
+            start_stream = time.perf_counter()
+            rgb, depth = cam.stream()
+            end_stream = time.perf_counter()
+            print(f"INFO: Camera streaming took: {end_stream - start_stream:.4f} seconds")
             # cv2.namedWindow('rgb image')
             # cv2.namedWindow('depth image')
             key = ord('p')
@@ -209,7 +213,10 @@ if __name__ == '__main__':
         normals_list = []
         mesh_list = []
 
-        rgb, depth = cam.stream()   
+        start_stream = time.perf_counter()
+        rgb, depth = cam.stream()
+        end_stream = time.perf_counter()
+        print(f"INFO: Camera streaming took: {end_stream - start_stream:.4f} seconds")
         # cv2.imshow('frame', rgb)  
         # print(rgb[480,640])
         
@@ -265,6 +272,7 @@ if __name__ == '__main__':
         depth[depth_mask] = 0
 
 ######
+        start_fastsam = time.perf_counter()
         everything_results = model(
             source=rgb,
             device=DEVICE,
@@ -273,7 +281,8 @@ if __name__ == '__main__':
             conf=0.45,
             iou=0.9,
         )
-        
+        end_fastsam = time.perf_counter()
+        print(f"INFO: FastSAM inference took: {end_fastsam - start_fastsam:.4f} seconds")
 
         end = time.perf_counter()
         total_time = end - start
@@ -283,7 +292,7 @@ if __name__ == '__main__':
 
         mask_list = []
         mask_list_np = []
-        start = time.time()
+        start_prompt = time.perf_counter()
         # for i in range (20):
         #     for j in range(10):
         #         # ann  = prompt_process.point_prompt(points=[[100+24*(i), 165+25*(j)]], pointlabel=[1])
@@ -294,8 +303,11 @@ if __name__ == '__main__':
                 # print(np.shape(ann))
         #         mask_list_np.append(np.asarray(np.where(ann[0,:,:] == 0)))
                 mask_list.append(np.where(ann[0,:,:] == 0))
+        end_prompt = time.perf_counter()
+        print(f"INFO: Point prompting loop took: {end_prompt - start_prompt:.4f} seconds")
 
         ## === [A] 1차 마스크 정제 (morphology) === ##
+        start_refine = time.perf_counter()
         raw_mask = (ann[0] == 0).astype(np.uint8)      # 1-채널 0/1 마스크
         kernel = np.ones((7, 7), np.uint8)
         refined = cv2.morphologyEx(raw_mask, cv2.MORPH_OPEN,  kernel)
@@ -305,6 +317,8 @@ if __name__ == '__main__':
         depth_edges = cv2.Laplacian(depth, cv2.CV_64F)
         edge_thresh = (np.abs(depth_edges) > 2.0).astype(np.uint8)
         refined[edge_thresh == 1] = 0                  # 경계 주변 제거
+        end_refine = time.perf_counter()
+        print(f"INFO: Mask refinement took: {end_refine - start_refine:.4f} seconds")
 
         if refined.sum() < 200:   # 너무 작은 trash mask 제거
             continue
@@ -358,9 +372,11 @@ if __name__ == '__main__':
             
             return unique_lst
         
-            
+        start_dedup = time.perf_counter()
         # Call the function
         mask_list = remove_duplicates(mask_list)
+        end_dedup = time.perf_counter()
+        print(f"INFO: Duplicate mask removal took: {end_dedup - start_dedup:.4f} seconds")
         
 
         # Print the result
@@ -401,7 +417,7 @@ if __name__ == '__main__':
             continue
         
 
-        start_pcd = time.time()
+        start_pcd_loop = time.perf_counter()
         print("masklist",len(mask_list))
 
 
@@ -460,11 +476,14 @@ if __name__ == '__main__':
             # pcd_temp.paint_uniform_color([0.4,0.4,0.4])
             pcd += pcd_temp
             pcd_list_for_box.append(pcd_temp)
+        end_pcd_loop = time.perf_counter()
+        print(f"INFO: Point cloud processing loop took: {end_pcd_loop - start_pcd_loop:.4f} seconds")
     
         # o3d.visualization.draw_geometries([pcd]) 
-        
+        start_shape = time.perf_counter()
         geometry = shape_recog.shape_recognition(pool, threadpool, logger, pcd, pcd_list, len(pcd_list), normals_list, optim_config_params)
-
+        end_shape = time.perf_counter()
+        print(f"INFO: Shape recognition took: {end_shape - start_shape:.4f} seconds")
 
         # frame = o3d.geometry.TriangleMesh.create_coordinate_frame(0.3)
 
@@ -483,6 +502,7 @@ if __name__ == '__main__':
         object_dataset = []
 
         print("len",len(geometry))
+        start_obj_proc = time.perf_counter()
         for k in range(len(geometry)):
             # print("geometry: ",k)
             # print(geometry[k])
@@ -617,6 +637,8 @@ if __name__ == '__main__':
         #     sorted_object_dataset = sorted(object_dataset,key=lambda x: x[0]['T_camera_object'][1, 3])
         # if sorted_object_dataset[0][0]['length']/sorted_object_dataset[0][0]['width'] > 4:
         #     sorted_object_dataset = sorted(object_dataset,key=lambda x: (abs(x[0]['T_camera_object'][0, 3])))
+        end_obj_proc = time.perf_counter()
+        print(f"INFO: Object data processing and sorting took: {end_obj_proc - start_obj_proc:.4f} seconds")
         print("len_sorted_object_dataset",len(sorted_object_dataset))
         for i in range(len(sorted_object_dataset)):
             print(i,sorted_object_dataset[i][0])
@@ -688,7 +710,11 @@ if __name__ == '__main__':
         '''
         only for visualization
         '''
+        start_vis = time.perf_counter()
         o3d.visualization.draw_geometries(mesh_list + only_frame)
+        end_vis = time.perf_counter()
+        print(f"INFO: Visualization window was open for: {end_vis - start_vis:.4f} seconds")
+
         # R = o3d.geometry.get_rotation_matrix_from_axis_angle([np.pi, 0, 0])
         # # 모든 mesh에 회전 적용
         # for mesh in mesh_list:
