@@ -7,11 +7,9 @@ import multiprocessing as mp
 import subprocess, signal
 import copy
 import sys
-sys.path.append("../shape_matching/utilities")
+# SO3 and SE3 are imported from lib/ (added to sys.path in main script)
 from SO3 import SO3
 from SE3 import SE3
-sys.path.append("../camera")
-# from camera import IntelCamera
 import sympy as sp
 from sympy.utilities.autowrap import autowrap
 import cv2

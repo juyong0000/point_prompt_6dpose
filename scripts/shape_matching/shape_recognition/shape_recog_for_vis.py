@@ -7,11 +7,9 @@ import multiprocessing as mp
 import subprocess, signal
 import copy
 import sys
-sys.path.append("../shape_matching/utilities")
+# SO3 and SE3 are imported from lib/ (added to sys.path in main script)
 from SO3 import SO3
 from SE3 import SE3
-sys.path.append("../camera")
-# from camera import IntelCamera
 import sympy as sp
 from sympy.utilities.autowrap import autowrap
 import cv2
@@ -28,7 +26,7 @@ print("Environment Ready")
 
 # T_W_O = np.array([0.27770281, 0.10200414, 0.91577012, 5.46966638e-05,  7.09911726e-01, -7.04009753e-01, -1.98898238e-02])
 # camera_height_from_bottom = 0.86790189
-camera_height_from_bottom = 0.964
+camera_height_from_bottom = 0.964 
 
 
 def jacobian_sphere():
@@ -48,7 +46,7 @@ def jacobian_sphere():
     J_r       = sp.diff(e_sph, r)
     jacobian_sphere  = sp.Matrix([J_cx, J_cy, J_cz, J_r])
     jacobian_sphere  = jacobian_sphere.subs(sp.diff(sp.sign(r), r), 0)
-    # jacobian_sphere  = autowrap(jacobian_sphere, backend="f2py", args = [m_ix, m_iy, m_iz, c_x, c_y, c_z, r])
+    # jacobian_sphere  = autowrap(jacobian_sphere, backend="f2py", args = [m_ix, m_iy, m_iz, c_x, c_y, c_z, r])  # f2py requires distutils
     jacobian_sphere  = sp.lambdify((m_ix, m_iy, m_iz, c_x, c_y, c_z, r),jacobian_sphere,modules='numpy')
 
     return jacobian_sphere
@@ -85,7 +83,7 @@ def jacobian_cylinder():
     J_r        = sp.diff(e_cyl, r)
     J_cylinder = sp.Matrix([J_d, J_theta, J_phi, J_alpha, J_r])
     J_cylinder = J_cylinder.subs(sp.diff(sp.sign(r), r), 0)
-    # J_cylinder = autowrap(J_cylinder, backend="f2py", args = [m_ix, m_iy, m_iz, d, theta, phi, alpha, r])
+    # J_cylinder = autowrap(J_cylinder, backend="f2py", args = [m_ix, m_iy, m_iz, d, theta, phi, alpha, r])  # f2py requires distutils
     J_cylinder  = sp.lambdify((m_ix, m_iy, m_iz, d, theta, phi, alpha, r),J_cylinder,modules='numpy')
     return J_cylinder
 
@@ -457,10 +455,13 @@ class Shape_recognition():
 
     def fitting_cylinder(cluster_info, init_geometry_meta_info, optim_config_params):
         # parsing
+        import time
+        fitting_start_time = time.time()
         internal_states = []
         cluster_xyz     = cluster_info[0]
         cluster_normals = cluster_info[1]
         no_pts          = cluster_xyz.shape[0]
+        print(f"      [FITTING_CYLINDER] Starting with {no_pts} points")
         # computation of covariance feature
 
         # parsing
@@ -472,11 +473,18 @@ class Shape_recognition():
         initial_error          = init_geometry_meta_info["error"]
         initial_quadratic_lost = init_geometry_meta_info["quadratic_lost"]
         # ------------------------> initial estimation of jacobian
+        t_jac = time.time()
         input_vector = np.append(cluster_xyz, np.ones((no_pts, 1)).dot(initial_model.transpose()), axis = 1)
-        jacobian     = []
-        for m in range(input_vector.shape[0]):
-            jacobian.append(Shape_recognition.compute_jacobian_cylinder(Shape_recognition.lambdified_jacobian_cylinder, input_vector[m,:]))
-        jacobian = np.array(jacobian)
+        # VECTORIZED: Call lambdified function once with all points
+        result = Shape_recognition.lambdified_jacobian_cylinder(
+            input_vector[:,0], input_vector[:,1], input_vector[:,2],
+            input_vector[:,3], input_vector[:,4], input_vector[:,5],
+            input_vector[:,6], input_vector[:,7]
+        )
+        # result is array of 5 derivatives, each shape (1, N_pts)
+        # vstack to (5, N_pts), then transpose to (N_pts, 5)
+        jacobian = np.vstack(result).T.astype('float32')
+        print(f"      [FITTING_CYLINDER] Initial jacobian ({no_pts} pts): {time.time()-t_jac:.3f}s")
 
         # ---------------------> update the initial value for refinement process
         error          = initial_error
@@ -485,7 +493,10 @@ class Shape_recognition():
         initial_state  = [solution[0,0],solution[1,0], solution[2,0], solution[3,0], solution[4,0], quadratic_lost]
         internal_states.append(initial_state)
 
+        t_loop_start = time.time()
+        iterations = 0
         for x in range(100):
+            iterations = x + 1
             # -----------> update the incremental change in all cylinder's parameters
             H = np.dot(jacobian.transpose(), jacobian)     # Hessian
             t1 = H + damping_factor * np.eye(H.shape[0])   # adding damping factor
@@ -515,12 +526,18 @@ class Shape_recognition():
                 error            = error_temp
                 # update the quadratic lost
                 quadratic_lost   = quadratic_lost_temp
-                # update the jacobian
-                input_vector     = np.append(cluster_xyz, np.ones((no_pts, 1)).dot(solution.transpose()), axis = 1)
-                jacobian     = []
-                for m in range(input_vector.shape[0]):
-                    jacobian.append(Shape_recognition.compute_jacobian_cylinder(Shape_recognition.lambdified_jacobian_cylinder, input_vector[m,:]))
-                jacobian = np.array(jacobian)
+                # update the jacobian (VECTORIZED: single call for all points)
+                if x % 10 == 0:  # Log every 10 iterations
+                    t_jac_iter = time.time()
+                input_vector = np.append(cluster_xyz, np.ones((no_pts, 1)).dot(solution.transpose()), axis = 1)
+                result = Shape_recognition.lambdified_jacobian_cylinder(
+                    input_vector[:,0], input_vector[:,1], input_vector[:,2],
+                    input_vector[:,3], input_vector[:,4], input_vector[:,5],
+                    input_vector[:,6], input_vector[:,7]
+                )
+                jacobian = np.vstack(result).T.astype('float32')
+                if x % 10 == 0:
+                    print(f"      [FITTING_CYLINDER] Iter {x+1}: jacobian update took {time.time()-t_jac_iter:.3f}s")
             else:
                 # error increased: discard and raising damping factor
                 damping_factor   = c * damping_factor
@@ -545,6 +562,11 @@ class Shape_recognition():
         center               = projection[min_index, :]  + directional_vector * height/2
         # --------> estimation of relative pose between cylinder's frame and camera's frame
         T = SE3(custom = {"t": center, "composed_rotational_components" : {"orders": ["z", "y", "z"], "angles" : [phi, theta, alpha]}}).T
+
+        total_time = time.time() - fitting_start_time
+        loop_time = time.time() - t_loop_start
+        print(f"      [FITTING_CYLINDER] COMPLETE: {total_time:.3f}s total ({iterations} iterations, loop: {loop_time:.3f}s)")
+
         # --------> summarize
         result   = [[solution, quadratic_lost, T, height, A], internal_states]
         return result
@@ -799,9 +821,9 @@ class Shape_recognition():
         S = w[2] / w[0]          # sphericity
         # print(P,"Plane")
         # print(S,"Sphere")
-        print("P/S : ",P/S, "fitting to plane when it closed to 1") #
+        print("P/S : ",P/S) #
         # if P / S  > 30:
-        if P / S  > 1:
+        if P / S  > 30:
             # -----------------------------> fitting plane
             
             # conform eigenvector with right-hand side coordinate system
